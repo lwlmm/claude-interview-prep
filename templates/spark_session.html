@@ -62,14 +62,14 @@
                                 <h5><i class="fas fa-check-circle"></i> Spark Session 已激活</h5>
                                 <p class="mb-0">Session ID: <code>{{ session_id }}</code></p>
                             </div>
-                            <button id="stopSessionBtn" class="btn btn-danger">
+                            <button id="stopSessionBtn" class="btn btn-danger" type="button">
                                 <i class="fas fa-stop"></i> 停止 Session
                             </button>
                         {% else %}
                             <div class="alert alert-info">
                                 <i class="fas fa-info-circle"></i> 当前没有激活的 Spark Session
                             </div>
-                            <button id="createSessionBtn" class="btn btn-success">
+                            <button id="createSessionBtn" class="btn btn-success" type="button">
                                 <i class="fas fa-play"></i> 创建 Session
                             </button>
                         {% endif %}
@@ -90,24 +90,21 @@
                             </div>
 
                             <div class="mb-3">
-                                <label for="master" class="form-label">Master</label>
-                                <select class="form-select" id="master" name="spark.master">
-                                    <option value="local[*]" selected>local[*] (本地模式)</option>
-                                    <option value="yarn">yarn (YARN 集群)</option>
-                                    <option value="local[4]">local[4] (4线程)</option>
-                                </select>
+                                <label for="master" class="form-label">运行模式</label>
+                                <input type="text" class="form-control" id="master" name="spark.master" value="yarn" readonly>
+                                <div class="form-text">已固定在 YARN 集群模式</div>
                             </div>
 
                             <div class="row">
                                 <div class="col-md-6">
                                     <label for="driverMemory" class="form-label">Driver 内存</label>
                                     <input type="text" class="form-control" id="driverMemory" name="spark.driver.memory"
-                                           value="2g">
+                                           value="512m">
                                 </div>
                                 <div class="col-md-6">
                                     <label for="executorMemory" class="form-label">Executor 内存</label>
                                     <input type="text" class="form-control" id="executorMemory" name="spark.executor.memory"
-                                           value="2g">
+                                           value="512m">
                                 </div>
                             </div>
 
@@ -115,7 +112,7 @@
                                 <div class="col-md-6">
                                     <label for="executorCores" class="form-label">Executor Cores</label>
                                     <input type="number" class="form-control" id="executorCores" name="spark.executor.cores"
-                                           value="2">
+                                           value="1">
                                 </div>
                                 <div class="col-md-6">
                                     <label for="shufflePartitions" class="form-label">Shuffle 分区数</label>
@@ -190,15 +187,28 @@
             fetch('/api/spark/status')
                 .then(response => response.json())
                 .then(data => {
+                    console.log('[DEBUG] Spark status:', data);
                     if (data.active) {
                         document.getElementById('currentConfigCard').style.display = 'block';
                         document.getElementById('currentConfig').textContent = JSON.stringify(data.config, null, 2);
                     }
+                })
+                .catch(error => {
+                    console.error('[ERROR] Failed to load config:', error);
                 });
         }
 
         // 创建 Session
         document.getElementById('createSessionBtn')?.addEventListener('click', function() {
+            console.log('[DEBUG] Creating Spark Session...');
+
+            const button = this;
+            const originalText = button.innerHTML;
+
+            // 禁用按钮并显示加载状态
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 创建中...';
+
             const form = document.getElementById('sparkConfigForm');
             const formData = new FormData(form);
             const customConfigText = document.getElementById('customConfig').value;
@@ -210,6 +220,8 @@
                     config[key] = value;
                 }
             }
+
+            console.log('[DEBUG] Form values:', config);
 
             // 处理复选框
             if (!formData.has('spark.sql.catalogImplementation')) {
@@ -223,9 +235,13 @@
                     Object.assign(config, customConfig);
                 } catch (e) {
                     alert('自定义配置 JSON 格式错误: ' + e.message);
+                    button.disabled = false;
+                    button.innerHTML = originalText;
                     return;
                 }
             }
+
+            console.log('[DEBUG] Final config to send:', config);
 
             // 发送请求
             fetch('/api/spark/create', {
@@ -235,17 +251,30 @@
                 },
                 body: JSON.stringify({ config })
             })
-            .then(response => response.json())
+            .then(response => {
+                console.log('[DEBUG] Response status:', response.status);
+                if (!response.ok) {
+                    throw new Error('HTTP error! status: ' + response.status);
+                }
+                return response.json();
+            })
             .then(data => {
+                console.log('[DEBUG] Response data:', data);
+                button.disabled = false;
+                button.innerHTML = originalText;
+
                 if (data.success) {
                     alert('Spark Session 创建成功！');
                     location.reload();
                 } else {
-                    alert('创建失败: ' + data.error);
+                    alert('创建失败: ' + (data.error || '未知错误'));
                 }
             })
             .catch(error => {
-                alert('请求失败: ' + error);
+                console.error('[ERROR] Request failed:', error);
+                button.disabled = false;
+                button.innerHTML = originalText;
+                alert('请求失败: ' + error.message);
             });
         });
 
@@ -255,17 +284,36 @@
                 return;
             }
 
+            const button = this;
+            const originalText = button.innerHTML;
+
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 停止中...';
+
             fetch('/api/spark/stop', {
                 method: 'POST'
             })
-            .then(response => response.json())
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('HTTP error! status: ' + response.status);
+                }
+                return response.json();
+            })
             .then(data => {
+                button.disabled = false;
+                button.innerHTML = originalText;
+
                 if (data.success) {
                     alert('Spark Session 已停止');
                     location.reload();
                 } else {
-                    alert('停止失败: ' + data.error);
+                    alert('停止失败: ' + (data.error || '未知错误'));
                 }
+            })
+            .catch(error => {
+                button.disabled = false;
+                button.innerHTML = originalText;
+                alert('请求失败: ' + error.message);
             });
         });
 

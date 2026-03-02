@@ -3,9 +3,9 @@
 case "$1" in
     start)
         echo "启动 PySpark 服务..."
-        docker-compose up -d
-        sleep 5
-        docker-compose ps
+        docker compose up -d
+        sleep 10
+        docker compose ps
         echo ""
         echo "访问地址:"
         echo "  Jupyter: http://localhost:8888"
@@ -14,30 +14,30 @@ case "$1" in
     
     stop)
         echo "停止 PySpark 服务..."
-        docker-compose stop
+        docker compose stop
         echo "✅ 容器已停止"
         ;;
     
     restart)
         echo "重启 PySpark 服务..."
-        docker-compose restart
-        sleep 3
-        docker-compose ps
+        docker compose restart
+        sleep 5
+        docker compose ps
         ;;
     
     status)
         echo "检查服务状态..."
-        docker-compose ps
+        docker compose ps
         ;;
     
     logs)
         echo "查看实时日志..."
-        docker-compose logs -f
+        docker compose logs -f
         ;;
     
     down)
         echo "停止并移除容器（数据会保留）..."
-        docker-compose down
+        docker compose down
         echo "✅ 容器已移除，数据保存在本地目录"
         ;;
     

@@ -74,7 +74,8 @@ services:
       # Spark 配置 - 连接到 YARN
       SPARK_OPTS: |
         --conf spark.sql.catalogImplementation=hive
-        --conf spark.hadoop.hive.metastore.warehouse.dir=/home/jovyan/warehouse
+        --conf spark.hadoop.hive.metastore.warehouse.dir=hdfs://namenode:9000/user/hive/warehouse
+        --conf spark.sql.warehouse.dir=hdfs://namenode:9000/user/hive/warehouse
         --conf javax.jdo.option.ConnectionURL=jdbc:derby:;databaseName=/home/jovyan/metastore/metastore_db;create=true
         --conf javax.jdo.option.ConnectionDriverName=org.apache.derby.jdbc.EmbeddedDriver
         --conf hive.metastore.schema.verification=false
@@ -114,7 +115,8 @@ services:
       # Spark 配置
       SPARK_OPTS: |
         --conf spark.sql.catalogImplementation=hive
-        --conf spark.hadoop.hive.metastore.warehouse.dir=/home/jovyan/warehouse
+        --conf spark.hadoop.hive.metastore.warehouse.dir=hdfs://namenode:9000/user/hive/warehouse
+        --conf spark.sql.warehouse.dir=hdfs://namenode:9000/user/hive/warehouse
         --conf javax.jdo.option.ConnectionURL=jdbc:derby:;databaseName=/home/jovyan/metastore/metastore_db;create=true
         --conf javax.jdo.option.ConnectionDriverName=org.apache.derby.jdbc.EmbeddedDriver
         --conf hive.metastore.schema.verification=false

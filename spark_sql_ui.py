@@ -34,8 +34,8 @@ DEFAULT_SPARK_CONFIG = {
     'spark.hadoop.fs.defaultFS': 'hdfs://namenode:9000',
 
     # Hive 和 Metastore 配置（使用 spark.hadoop 前缀）
-    'spark.hadoop.hive.metastore.warehouse.dir': '/home/jovyan/warehouse',
-    'spark.sql.warehouse.dir': '/home/jovyan/warehouse',
+    'spark.hadoop.hive.metastore.warehouse.dir': 'hdfs://namenode:9000/user/hive/warehouse',
+    'spark.sql.warehouse.dir': 'hdfs://namenode:9000/user/hive/warehouse',
     'spark.hadoop.javax.jdo.option.ConnectionURL': 'jdbc:derby:;databaseName=/home/jovyan/metastore/metastore_db;create=true',
     'spark.hadoop.javax.jdo.option.ConnectionDriverName': 'org.apache.derby.jdbc.EmbeddedDriver',
     'spark.hadoop.hive.metastore.schema.verification': 'false',
@@ -102,24 +102,39 @@ def sql_query_page():
 def create_spark_session():
     """创建 Spark Session"""
     try:
+        print(f"\n{'='*60}")
+        print(f"[API] Creating Spark Session at {datetime.now()}")
+        print(f"{'='*60}")
+
         data = request.get_json()
+        print(f"[API] Received data: {json.dumps(data, indent=2)[:500]}...")
+
         custom_config = data.get('config', {})
+        print(f"[API] Custom config: {json.dumps(custom_config, indent=2)}")
 
         # 合并默认配置和自定义配置
         spark_config = DEFAULT_SPARK_CONFIG.copy()
         spark_config.update(custom_config)
+        print(f"[API] Final config: {json.dumps(spark_config, indent=2)}")
 
         # 生成 session ID
         import uuid
         session_id = str(uuid.uuid4())
+        print(f"[API] Generated session ID: {session_id}")
 
         # 创建 SparkSession
+        print(f"[API] Building SparkSession...")
         builder = SparkSession.builder
         for key, value in spark_config.items():
+            print(f"[API]   Config: {key} = {value}")
             builder = builder.config(key, value)
         builder = builder.enableHiveSupport()
 
+        print(f"[API] Creating SparkSession...")
         spark = builder.getOrCreate()
+        print(f"[API] ✓ SparkSession created successfully!")
+        print(f"[API]   Master: {spark.sparkContext.master}")
+        print(f"[API]   App Name: {spark.sparkContext.appName}")
 
         # 存储 session
         with session_lock:
@@ -129,9 +144,12 @@ def create_spark_session():
                 'created_at': datetime.now(),
                 'last_used': datetime.now()
             }
+        print(f"[API] Session stored in spark_sessions dict")
 
         # 保存到 Flask session
         session['spark_session_id'] = session_id
+        print(f"[API] Session ID saved to Flask session")
+        print(f"{'='*60}\n")
 
         return jsonify({
             'success': True,
@@ -140,6 +158,9 @@ def create_spark_session():
         })
 
     except Exception as e:
+        import traceback
+        error_msg = f"{str(e)}\n{traceback.format_exc()}"
+        print(f"\n[ERROR] Failed to create Spark Session:\n{error_msg}\n")
         return jsonify({
             'success': False,
             'error': str(e)
