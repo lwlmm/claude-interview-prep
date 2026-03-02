@@ -1,0 +1,147 @@
+version: '3.8'
+
+services:
+  # Hadoop NameNode
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    ports:
+      - "9870:9870"  # HDFS Web UI
+    environment:
+      - CLUSTER_NAME=pyspark-interview-prep
+    volumes:
+      - ./hadoop/dfs/name:/hadoop/dfs/name
+      - ./data:/data
+    env_file:
+      - ./hadoop.env
+
+  # Hadoop DataNode
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode
+    ports:
+      - "9864:9864"
+    environment:
+      - SERVICE_PRECONDITION=namenode:9870
+    volumes:
+      - ./hadoop/dfs/data:/hadoop/dfs/data
+      - ./data:/data
+    env_file:
+      - ./hadoop.env
+
+  # YARN ResourceManager
+  resourcemanager:
+    image: bde2020/hadoop-resourcemanager:2.0.0-hadoop3.2.1-java8
+    container_name: resourcemanager
+    ports:
+      - "8088:8088"  # YARN Web UI
+    environment:
+      - SERVICE_PRECONDITION=namenode:9870
+    env_file:
+      - ./hadoop.env
+
+  # YARN NodeManager
+  nodemanager:
+    image: bde2020/hadoop-nodemanager:2.0.0-hadoop3.2.1-java8
+    container_name: nodemanager
+    ports:
+      - "8042:8042"
+    environment:
+      - SERVICE_PRECONDITION=resourcemanager:8088
+    env_file:
+      - ./hadoop.env
+
+  # Spark History Server
+  spark-history:
+    image: bde2020/spark-history-server:3.1.0-spark3.1.1-hadoop3.2
+    container_name: spark-history
+    ports:
+      - "18080:18080"  # Spark History Server UI
+    volumes:
+      - ./data:/data
+      - ./spark-events:/spark-events
+    environment:
+      - SPARK_HISTORY_OPTS=-Dspark.history.fs.logDirectory=/spark-events
+
+  # PySpark Jupyter
+  pyspark-notebook:
+    image: jupyter/pyspark-notebook:latest
+    container_name: pyspark-interview-prep
+    ports:
+      - "8888:8888"  # Jupyter Notebook
+      - "4040:4040"  # Spark UI
+    environment:
+      # Spark 配置 - 连接到 YARN
+      SPARK_OPTS: |
+        --conf spark.sql.catalogImplementation=hive
+        --conf spark.hadoop.hive.metastore.warehouse.dir=/home/jovyan/warehouse
+        --conf javax.jdo.option.ConnectionURL=jdbc:derby:;databaseName=/home/jovyan/metastore/metastore_db;create=true
+        --conf javax.jdo.option.ConnectionDriverName=org.apache.derby.jdbc.EmbeddedDriver
+        --conf hive.metastore.schema.verification=false
+        --conf datanucleus.schema.autoCreateAll=true
+        --conf spark.hadoop.yarn.resourcemanager.address=resourcemanager:8032
+        --conf spark.hadoop.yarn.resourcemanager.scheduler.address=resourcemanager:8030
+        --conf spark.hadoop.fs.defaultFS=hdfs://namenode:9000
+      # Derby 配置
+      DERBY_SYSTEM_HOME: /home/jovyan/metastore
+      # Hadoop 配置
+      HADOOP_CONF_DIR: /opt/hadoop/etc/hadoop
+      YARN_CONF_DIR: /opt/hadoop/etc/hadoop
+      HADOOP_HOME: /opt/hadoop
+    volumes:
+      - ./notebooks:/home/jovyan/work
+      - ./data:/home/jovyan/data
+      - ./warehouse:/home/jovyan/warehouse
+      - ./metastore:/home/jovyan/metastore
+      - ./hadoop.env:/opt/hadoop/etc/hadoop/hadoop-env.sh
+    working_dir: /home/jovyan/work
+    command: start-notebook.sh --NotebookApp.token='' --NotebookApp.password=''
+    depends_on:
+      - namenode
+      - resourcemanager
+
+  # Spark SQL Web UI
+  spark-sql-ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.spark-sql-ui
+    container_name: spark-sql-ui
+    ports:
+      - "8501:8501"  # Spark SQL Web UI
+    environment:
+      FLASK_ENV: development
+      FLASK_APP: spark_sql_ui.py
+      # Spark 配置
+      SPARK_OPTS: |
+        --conf spark.sql.catalogImplementation=hive
+        --conf spark.hadoop.hive.metastore.warehouse.dir=/home/jovyan/warehouse
+        --conf javax.jdo.option.ConnectionURL=jdbc:derby:;databaseName=/home/jovyan/metastore/metastore_db;create=true
+        --conf javax.jdo.option.ConnectionDriverName=org.apache.derby.jdbc.EmbeddedDriver
+        --conf hive.metastore.schema.verification=false
+        --conf datanucleus.schema.autoCreateAll=true
+        --conf spark.hadoop.fs.defaultFS=hdfs://namenode:9000
+      # Derby 配置
+      DERBY_SYSTEM_HOME: /home/jovyan/metastore
+      # Hadoop 配置
+      HADOOP_CONF_DIR: /opt/hadoop/etc/hadoop
+      YARN_CONF_DIR: /opt/hadoop/etc/hadoop
+      HADOOP_HOME: /opt/hadoop
+    volumes:
+      - ./spark_sql_ui.py:/app/spark_sql_ui.py
+      - ./templates:/app/templates
+      - ./data:/data
+      - ./warehouse:/home/jovyan/warehouse
+      - ./metastore:/home/jovyan/metastore
+      # Hadoop 配置 - 从 Hadoop 容器挂载
+      - ./hadoop-config/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./hadoop-config/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - ./hadoop-config/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - ./hadoop-config/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+    depends_on:
+      - namenode
+      - resourcemanager
+
+volumes:
+  hadoop_namenode:
+  hadoop_datanode:
+  spark_events:

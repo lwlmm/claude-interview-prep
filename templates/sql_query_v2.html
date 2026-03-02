@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQL 查询 - Spark SQL Web UI</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/theme/monokai.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --sidebar-width: 280px;
+            --history-height: 250px;
+        }
+
+        body {
+            overflow: hidden;
+        }
+
+        /* 主容器 */
+        .main-container {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 顶部工具栏 */
+        .top-toolbar {
+            background-color: #f8f9fa;
+            border-bottom: 1px solid #dee2e6;
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .session-info {
+            font-size: 0.9em;
+            color: #6c757d;
+        }
+
+        /* 可折叠侧边栏 */
+        .sidebar {
+            width: var(--sidebar-width);
+            background-color: #fff;
+            border-right: 1px solid #dee2e6;
+            transition: margin-left 0.3s ease;
+            overflow-y: auto;
+            flex-shrink: 0;
+            z-index: 999; /* 确保侧边栏在最上层 */
+        }
+
+        .sidebar.collapsed {
+            margin-left: calc(-1 * var(--sidebar-width));
+        }
+
+        .sidebar-toggle {
+            position: absolute;
+            right: -30px;
+            top: 10px;
+            z-index: 10;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 0 4px 4px 0;
+            padding: 8px 10px;
+            cursor: pointer;
+        }
+
+        .sidebar-content {
+            padding: 15px;
+        }
+
+        .resource-panel {
+            margin-bottom: 20px;
+        }
+
+        .resource-panel .card {
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .resource-panel .card-header {
+            background-color: #f8f9fa;
+            padding: 10px 15px;
+            font-size: 0.9em;
+            font-weight: 600;
+            cursor: pointer;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .resource-panel .card-header:hover {
+            background-color: #e9ecef;
+        }
+
+        .resource-panel .card-body {
+            max-height: 300px;
+            overflow-y: auto;
+            padding: 0;
+        }
+
+        .resource-panel.collapsed .card-body {
+            display: none;
+        }
+
+        /* 主内容区域 */
+        .content-main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* SQL编辑器区域 */
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+            background-color: #fff;
+            z-index: 1;
+        }
+
+        /* 编辑器内容容器 */
+        #editorContainer {
+            flex: 1 !important;
+            position: relative !important;
+            overflow: hidden !important;
+            display: flex !important;
+            flex-direction: column !important;
+        }
+
+        /* SQL标签页 */
+        .sql-tabs {
+            display: flex;
+            background-color: #f1f3f4;
+            border-bottom: 1px solid #dee2e6;
+            padding: 0 10px;
+        }
+
+        .sql-tab {
+            padding: 8px 16px;
+            background-color: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            cursor: pointer;
+            font-size: 0.9em;
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sql-tab.active {
+            color: #007bff;
+            border-bottom-color: #007bff;
+        }
+
+        .sql-tab:hover {
+            background-color: rgba(0, 123, 255, 0.1);
+        }
+
+        .sql-tab .close-btn {
+            font-size: 0.8em;
+            opacity: 0.5;
+            padding: 2px 4px;
+        }
+
+        .sql-tab .close-btn:hover {
+            opacity: 1;
+            background-color: rgba(220, 53, 69, 0.1);
+            border-radius: 3px;
+        }
+
+        .add-tab-btn {
+            padding: 8px 12px;
+            background-color: transparent;
+            border: none;
+            cursor: pointer;
+            color: #6c757d;
+        }
+
+        .add-tab-btn:hover {
+            color: #007bff;
+        }
+
+        /* CodeMirror 编辑器 - 行号在右侧 */
+        .CodeMirror {
+            display: flex !important;
+            flex-direction: row-reverse !important; /* 关键：反转方向，行号到右侧 */
+            flex: 1 1 auto !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            border: none;
+            font-size: 14px;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            line-height: 1.5;
+            position: relative;
+            overflow: hidden;
+            z-index: auto !important;
+            background-color: #272822 !important; /* monokai主题背景色 */
+        }
+
+        /* 右侧行号 Panel */
+        .CodeMirror-gutters {
+            position: relative !important;
+            right: 0 !important;
+            top: 0 !important;
+            min-height: 100% !important;
+            border-left: 2px solid #dee2e6 !important; /* 改为左边框 */
+            background-color: #272822 !important; /* 匹配monokai主题背景色 */
+            width: 50px !important;
+            flex-shrink: 0;
+            z-index: 10;
+            order: 2 !important; /* 确保在右侧 */
+        }
+
+        /* 左侧编辑器 Panel - 代码区域 */
+        .CodeMirror-scroll {
+            flex: 1 !important;
+            height: 100% !important;
+            overflow: auto !important;
+            padding-right: 0 !important; /* 右侧不需要padding */
+            margin-right: 0 !important;
+            order: 1 !important; /* 确保在左侧 */
+        }
+
+        .CodeMirror-sizer {
+            padding-left: 0 !important;
+            border-right-width: 0 !important;
+            margin-left: 0 !important;
+            border-left-width: 0 !important;
+        }
+
+        /* 行号样式 */
+        .CodeMirror-linenumber {
+            padding: 0 10px 0 0 !important;
+            min-width: 45px !important;
+            text-align: right !important;
+            color: #6c757d !important;
+            background-color: #272822 !important; /* 匹配monokai主题背景色 */
+            width: 100% !important;
+        }
+
+        /* 代码内容样式 */
+        .CodeMirror-lines {
+            padding: 4px 0 !important;
+        }
+
+        .CodeMirror pre {
+            padding: 0 15px !important;
+            margin-left: 0 !important;
+        }
+
+        .CodeMirror-cursor {
+            border-left: 2px solid #007bff !important;
+        }
+
+        .CodeMirror-selected {
+            background: rgba(0, 123, 255, 0.2) !important;
+        }
+
+        /* 编辑器容器 */
+        .editor-wrapper {
+            flex: 1;
+            display: none !important;
+            flex-direction: column;
+            margin-left: 0;
+            min-height: 0; /* 防止flex item溢出 */
+        }
+
+        .editor-wrapper.active {
+            display: flex !important;
+        }
+
+        /* 查询历史 - 右上角 */
+        .query-history-panel {
+            position: absolute;
+            top: 40px;
+            right: 20px;
+            width: 350px;
+            max-height: var(--history-height);
+            background-color: white;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            z-index: 100;
+            display: none;
+            flex-direction: column;
+        }
+
+        .query-history-panel.show {
+            display: flex;
+        }
+
+        .query-history-header {
+            padding: 10px 15px;
+            background-color: #f8f9fa;
+            border-bottom: 1px solid #dee2e6;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.9em;
+            font-weight: 600;
+        }
+
+        .query-history-list {
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .history-item {
+            padding: 10px 15px;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .history-item:hover {
+            background-color: #f8f9fa;
+        }
+
+        .history-item:hover .history-actions {
+            opacity: 1;
+        }
+
+        .history-sql {
+            font-size: 0.85em;
+            color: #495057;
+            margin-bottom: 4px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .history-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.75em;
+            color: #6c757d;
+        }
+
+        .history-actions {
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .history-actions button {
+            padding: 2px 6px;
+            font-size: 0.8em;
+            margin-left: 4px;
+        }
+
+        /* 工具栏 */
+        .editor-toolbar {
+            background-color: #fff;
+            border-bottom: 1px solid #dee2e6;
+            padding: 10px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .toolbar-left, .toolbar-right {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        /* 查询按钮 */
+        .execute-btn {
+            background-color: #28a745;
+            color: white;
+            border: none;
+            padding: 6px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.9em;
+        }
+
+        .execute-btn:hover {
+            background-color: #218838;
+        }
+
+        .execute-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* 结果区域 */
+        .results-container {
+            height: 40%;
+            min-height: 250px;
+            background-color: #fff;
+            border-top: 2px solid #dee2e6;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .results-header {
+            background-color: #f8f9fa;
+            border-bottom: 1px solid #dee2e6;
+            padding: 8px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .results-tabs {
+            display: flex;
+            gap: 2px;
+        }
+
+        .results-tab {
+            padding: 6px 12px;
+            background-color: transparent;
+            border: none;
+            cursor: pointer;
+            font-size: 0.85em;
+            position: relative;
+            border-bottom: 2px solid transparent;
+        }
+
+        .results-tab.active {
+            border-bottom-color: #007bff;
+            color: #007bff;
+        }
+
+        .results-tab .close-btn {
+            margin-left: 8px;
+            font-size: 0.8em;
+            opacity: 0.5;
+        }
+
+        .results-tab .close-btn:hover {
+            opacity: 1;
+            color: #dc3545;
+        }
+
+        .results-content {
+            flex: 1;
+            overflow: auto;
+            position: relative;
+        }
+
+        .result-panel {
+            display: none;
+            height: 100%;
+        }
+
+        .result-panel.active {
+            display: block;
+        }
+
+        .result-table-container {
+            overflow: auto;
+            max-height: 100%;
+        }
+
+        .result-table {
+            font-size: 0.85em;
+            margin-bottom: 0;
+        }
+
+        .result-table th {
+            position: sticky;
+            top: 0;
+            background-color: #f8f9fa;
+            z-index: 1;
+            font-weight: 600;
+        }
+
+        .empty-result {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #6c757d;
+        }
+
+        .empty-result i {
+            font-size: 3rem;
+            opacity: 0.3;
+            margin-bottom: 1rem;
+        }
+
+        /* 状态指示器 */
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+
+        .status-indicator.executing {
+            background-color: #ffc107;
+            animation: pulse 1s infinite;
+        }
+
+        .status-indicator.success {
+            background-color: #28a745;
+        }
+
+        .status-indicator.error {
+            background-color: #dc3545;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* 加载动画 */
+        .loading {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #007bff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* 元信息 */
+        .execution-meta {
+            font-size: 0.8em;
+            color: #6c757d;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        /* Schema信息 */
+        .schema-info {
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 10px;
+            font-size: 0.8em;
+            font-family: monospace;
+            margin-bottom: 10px;
+        }
+
+        /* 列表项 */
+        .list-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            border-bottom: 1px solid #f0f0f0;
+            font-size: 0.85em;
+        }
+
+        .list-item:hover {
+            background-color: #f8f9fa;
+        }
+
+        .list-item i {
+            margin-right: 6px;
+            width: 16px;
+            text-align: center;
+        }
+
+        /* 错误提示 */
+        .error-message {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            border-radius: 4px;
+            padding: 12px;
+            margin: 10px;
+            font-family: monospace;
+            font-size: 0.85em;
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <!-- 顶部工具栏 -->
+        <div class="top-toolbar">
+            <div class="d-flex align-items-center gap-3">
+                <button class="btn btn-sm btn-outline-secondary" onclick="toggleSidebar()" title="切换侧边栏">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <h4 class="mb-0">SQL 查询</h4>
+                <nav aria-label="breadcrumb" class="mb-0">
+                    <ol class="breadcrumb mb-0">
+                        <li class="breadcrumb-item"><a href="/" class="text-decoration-none">首页</a></li>
+                        <li class="breadcrumb-item active">SQL 查询</li>
+                    </ol>
+                </nav>
+            </div>
+            <div class="session-info">
+                Session: {{ session_id[:8] }}
+            </div>
+        </div>
+
+        <div style="display: flex; flex: 1; overflow: hidden;">
+            <!-- 可折叠侧边栏 -->
+            <div class="sidebar" id="sidebar">
+                <button class="sidebar-toggle" onclick="toggleSidebar()" title="收起侧边栏">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+                <div class="sidebar-content">
+                    <!-- 数据库和表 -->
+                    <div class="resource-panel" id="tablesPanel">
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center" onclick="togglePanel('tablesPanel')">
+                                <span><i class="fas fa-database"></i> 数据库和表</span>
+                                <button class="btn btn-sm btn-outline-primary" onclick="event.stopPropagation(); loadTables()" title="刷新">
+                                    <i class="fas fa-sync-alt"></i>
+                                </button>
+                            </div>
+                            <div class="card-body">
+                                <div id="tableList">
+                                    <div class="text-center text-muted py-3">
+                                        <i class="fas fa-spinner fa-spin"></i> 加载中...
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SQL示例 -->
+                    <div class="resource-panel" id="examplesPanel">
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center" onclick="togglePanel('examplesPanel')">
+                                <span><i class="fas fa-lightbulb"></i> SQL 示例</span>
+                            </div>
+                            <div class="card-body">
+                                <div class="list-group list-group-flush">
+                                    <div class="list-item" onclick="loadExample('showDatabases')">
+                                        <i class="fas fa-list"></i> 显示所有数据库
+                                    </div>
+                                    <div class="list-item" onclick="loadExample('showTables')">
+                                        <i class="fas fa-table"></i> 显示所有表
+                                    </div>
+                                    <div class="list-item" onclick="loadExample('countRows')">
+                                        <i class="fas fa-calculator"></i> 统计表行数
+                                    </div>
+                                    <div class="list-item" onclick="loadExample('top10')">
+                                        <i class="fas fa-eye"></i> 查询前 10 行
+                                    </div>
+                                    <div class="list-item" onclick="loadExample('groupBy')">
+                                        <i class="fas fa-chart-bar"></i> 分组统计
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 主内容区域 -->
+            <div class="content-main">
+                <!-- SQL编辑器区域 -->
+                <div class="editor-container">
+                    <!-- SQL标签页 -->
+                    <div class="sql-tabs" id="sqlTabs">
+                        <button class="add-tab-btn" onclick="addTab()" title="新建标签页">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+
+                    <!-- 编辑器内容 -->
+                    <div style="flex: 1; position: relative;" id="editorContainer">
+                    </div>
+
+                    <!-- 工具栏 -->
+                    <div class="editor-toolbar">
+                        <div class="toolbar-left">
+                            <button id="executeBtn" class="execute-btn" onclick="executeSQL()" title="执行查询 (Ctrl+Enter)">
+                                <i class="fas fa-play"></i>
+                                执行查询
+                            </button>
+                            <span class="execution-meta" id="executionMeta">
+                                <span id="statusIndicator"></span>
+                                <span id="executionTime">-</span>
+                            </span>
+                        </div>
+                        <div class="toolbar-right">
+                            <div class="form-check form-switch mb-0 me-3">
+                                <input class="form-check-input" type="checkbox" id="limitResults" checked>
+                                <label class="form-check-label" for="limitResults">限制1000行</label>
+                            </div>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="formatCurrentSQL()" title="格式化SQL">
+                                <i class="fas fa-magic"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="clearCurrentEditor()" title="清空编辑器">
+                                <i class="fas fa-eraser"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="showHistoryPanel()" title="查询历史">
+                                <i class="fas fa-history"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 查询历史面板 -->
+                    <div class="query-history-panel" id="historyPanel">
+                        <div class="query-history-header">
+                            <span>查询历史</span>
+                            <div>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="clearHistory()" title="清空历史">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="hideHistoryPanel()" title="关闭">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="query-history-list" id="historyList">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 查询结果区域 -->
+                <div class="results-container">
+                    <div class="results-header">
+                        <div class="results-tabs" id="resultsTabs">
+                            <!-- 结果标签页将动态添加 -->
+                        </div>
+                        <div>
+                            <button class="btn btn-sm btn-outline-primary" id="downloadBtn" onclick="downloadCSV()" style="display: none;">
+                                <i class="fas fa-download"></i> CSV
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 空结果占位符 - 始终在最底层 -->
+                    <div id="emptyResults" class="empty-result" style="display: flex;">
+                        <i class="fas fa-table"></i>
+                        <p>暂无查询结果</p>
+                    </div>
+
+                    <!-- 查询结果内容区 -->
+                    <div class="results-content" id="resultsContainer" style="display: none;">
+                        <!-- 动态内容将在这里显示 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 隐藏的文件输入 -->
+    <input type="file" id="fileInput" style="display: none;" accept=".sql">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/sql/sql.min.js"></script>
+    <script>
+        // 全局变量
+        let tabs = [];
+        let activeTabId = null;
+        let editors = {};
+        let queryHistory = JSON.parse(localStorage.getItem('spark_query_history') || '[]');
+        let resultTabs = [];
+        let activeResultTabId = null;
+        let currentResults = {};
+
+        // SQL示例
+        const sqlExamples = {
+            showDatabases: 'SHOW DATABASES;',
+            showTables: 'SHOW TABLES;',
+            countRows: 'SELECT COUNT(*) FROM orders;',
+            top10: 'SELECT * FROM orders LIMIT 10;',
+            groupBy: 'SELECT dt, COUNT(*) as count\nFROM orders\nGROUP BY dt\nORDER BY dt;'
+        };
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            loadTables();
+            renderHistoryList();
+
+            // 从localStorage加载标签页
+            const savedTabs = JSON.parse(localStorage.getItem('spark_sql_tabs') || 'null');
+            if (savedTabs && savedTabs.length > 0) {
+                tabs = savedTabs;
+                tabs.forEach(tab => createEditor(tab));
+                switchTab(tabs[0].id);
+            } else {
+                // 创建默认标签页
+                addTab();
+            }
+
+            // 添加快捷键
+            document.addEventListener('keydown', function(e) {
+                if (e.ctrlKey && e.key === 'Enter') {
+                    e.preventDefault();
+                    executeSQL();
+                } else if (e.ctrlKey && e.key === 't') {
+                    e.preventDefault();
+                    addTab();
+                } else if (e.ctrlKey && e.key === 'w') {
+                    e.preventDefault();
+                    if (tabs.length > 1) {
+                        closeTab(activeTabId);
+                    }
+                }
+            });
+        });
+
+        // 侧边栏控制
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            sidebar.classList.toggle('collapsed');
+            localStorage.setItem('sidebar_collapsed', sidebar.classList.contains('collapsed'));
+        }
+
+        // 面板折叠
+        function togglePanel(panelId) {
+            const panel = document.getElementById(panelId);
+            panel.classList.toggle('collapsed');
+        }
+
+        // 标签页管理
+        function addTab() {
+            const id = 'tab_' + Date.now();
+            const tab = {
+                id: id,
+                name: '查询 ' + (tabs.length + 1),
+                content: '-- 在此输入 SQL 查询\nSELECT * FROM orders LIMIT 10;'
+            };
+            tabs.push(tab);
+            createEditor(tab);
+            switchTab(id);
+            saveTabs();
+        }
+
+        function createEditor(tab) {
+            const editorContainer = document.getElementById('editorContainer');
+
+            // 创建编辑器DOM
+            const wrapper = document.createElement('div');
+            wrapper.className = 'editor-wrapper';
+            wrapper.id = 'editor_' + tab.id;
+
+            const textarea = document.createElement('textarea');
+            textarea.value = tab.content;
+
+            wrapper.appendChild(textarea);
+            editorContainer.appendChild(wrapper);
+
+            // 创建CodeMirror实例
+            const editor = CodeMirror.fromTextArea(textarea, {
+                mode: 'sql',
+                theme: 'monokai',
+                lineNumbers: true,
+                lineNumberFormatter: function(line) { return line; },
+                indentUnit: 4,
+                tabSize: 4,
+                lineWrapping: true,
+                autofocus: false,
+                extraKeys: {
+                    "Ctrl-Enter": executeSQL,
+                    "Cmd-Enter": executeSQL
+                }
+            });
+
+            editor.on('change', function() {
+                const content = editor.getValue();
+                const tab = tabs.find(t => t.id === activeTabId);
+                if (tab && tab.content !== content) {
+                    tab.content = content;
+                    saveTabs();
+                }
+            });
+
+            editors[tab.id] = editor;
+        }
+
+        function switchTab(tabId) {
+            // 更新标签页状态
+            activeTabId = tabId;
+
+            // 更新编辑器显示
+            document.querySelectorAll('.editor-wrapper').forEach(el => {
+                el.classList.remove('active');
+            });
+            document.getElementById('editor_' + tabId).classList.add('active');
+
+            // 聚焦当前编辑器
+            if (editors[tabId]) {
+                editors[tabId].focus();
+            }
+
+            // 重新渲染标签页
+            renderTabs();
+        }
+
+        function closeTab(tabId) {
+            if (tabs.length <= 1) return;
+
+            const index = tabs.findIndex(t => t.id === tabId);
+            tabs.splice(index, 1);
+
+            // 删除编辑器
+            const wrapper = document.getElementById('editor_' + tabId);
+            wrapper.remove();
+            delete editors[tabId];
+
+            // 切换到其他标签
+            if (activeTabId === tabId) {
+                const newIndex = Math.min(index, tabs.length - 1);
+                switchTab(tabs[newIndex].id);
+            }
+
+            saveTabs();
+            renderTabs();
+        }
+
+        function renderTabs() {
+            const tabsContainer = document.getElementById('sqlTabs');
+            let html = '<button class="add-tab-btn" onclick="addTab()" title="新建标签页"><i class="fas fa-plus"></i></button>';
+
+            tabs.forEach(tab => {
+                const isActive = tab.id === activeTabId;
+                html += `
+                    <button class="sql-tab ${isActive ? 'active' : ''}" onclick="switchTab('${tab.id}')" title="${tab.name}">
+                        <span>${tab.name}</span>
+                        ${tabs.length > 1 ? `<span class="close-btn" onclick="event.stopPropagation(); closeTab('${tab.id}')" title="关闭"><i class="fas fa-times"></i></span>` : ''}
+                    </button>
+                `;
+            });
+
+            tabsContainer.innerHTML = html;
+        }
+
+        function saveTabs() {
+            localStorage.setItem('spark_sql_tabs', JSON.stringify(tabs));
+        }
+
+        // 加载数据库表
+        async function loadTables() {
+            try {
+                const response = await fetch('/api/sql/tables');
+                const data = await response.json();
+
+                if (data.success) {
+                    let html = '';
+                    Object.entries(data.tables).forEach(([db, tables]) => {
+                        html += `<div class="p-2 bg-light font-weight-bold">${db}</div>`;
+                        tables.forEach(table => {
+                            html += `
+                                <div class="list-item" onclick="insertTableName('${db}.${table}')" title="${db}.${table}">
+                                    <i class="fas fa-table"></i> ${table}
+                                </div>
+                            `;
+                        });
+                    });
+                    document.getElementById('tableList').innerHTML = html || '<div class="text-muted p-3">暂无表</div>';
+                } else {
+                    document.getElementById('tableList').innerHTML = `<div class="text-danger p-3">${data.error}</div>`;
+                }
+            } catch (error) {
+                document.getElementById('tableList').innerHTML = '<div class="text-danger p-3">加载失败</div>';
+            }
+        }
+
+        function insertTableName(tableName) {
+            if (!activeTabId) return;
+            const editor = editors[activeTabId];
+            const cursor = editor.getCursor();
+            editor.replaceRange(tableName, cursor);
+            editor.focus();
+        }
+
+        // 加载示例
+        function loadExample(type) {
+            if (!activeTabId) return;
+            const editor = editors[activeTabId];
+            editor.setValue(sqlExamples[type] || '');
+            editor.focus();
+        }
+
+        // 执行SQL
+        async function executeSQL() {
+            if (!activeTabId) return;
+
+            const editor = editors[activeTabId];
+            const fullSQL = editor.getValue().trim();
+
+            if (!fullSQL) {
+                alert('请输入 SQL 查询');
+                return;
+            }
+
+            // 获取选中的SQL或全部SQL
+            const selectedSQL = editor.getSelection().trim();
+            const sql = selectedSQL || fullSQL;
+
+            // 显示执行状态 - 先清空之前的结果
+            const statusIndicator = document.getElementById('statusIndicator');
+            const executionTime = document.getElementById('executionTime');
+            const executeBtn = document.getElementById('executeBtn');
+
+            // 清空之前的结果
+            document.getElementById('resultsContainer').innerHTML = '';
+            document.getElementById('resultsContainer').style.display = 'none';
+            document.getElementById('emptyResults').style.display = 'flex';
+            document.getElementById('downloadBtn').style.display = 'none';
+
+            statusIndicator.className = 'status-indicator executing';
+            executionTime.innerHTML = '<span class="loading"></span>';
+            executeBtn.disabled = true;
+
+            const startTime = Date.now();
+            const resultTabId = 'result_' + Date.now();
+
+            try {
+                const response = await fetch('/api/sql/execute', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sql })
+                });
+
+                const elapsed = ((Date.now() - startTime) / 1000).toFixed(2);
+                const data = await response.json();
+
+                console.log('Response data:', data); // Debug log
+
+                if (data.success) {
+                    statusIndicator.className = 'status-indicator success';
+                    executionTime.textContent = `${elapsed}s | ${data.row_count}行`;
+
+                    // 保存结果
+                    currentResults[resultTabId] = {
+                        sql: sql.length > 200 ? sql.substring(0, 200) + '...' : sql,
+                        fullSQL: sql,
+                        data: data.data,
+                        schema: data.schema,
+                        time: elapsed,
+                        rows: data.row_count,
+                        totalRows: data.total_rows
+                    };
+
+                    // 添加到历史
+                    addToHistory(sql, elapsed, data.row_count, resultTabId);
+
+                    // 显示结果
+                    openResultTab(resultTabId, data);
+                } else {
+                    throw new Error(data.error);
+                }
+            } catch (error) {
+                statusIndicator.className = 'status-indicator error';
+                executionTime.textContent = '执行失败';
+
+                // 显示错误
+                const errorTabId = 'error_' + Date.now();
+                currentResults[errorTabId] = {
+                    sql: sql,
+                    error: error.message,
+                    time: ((Date.now() - startTime) / 1000).toFixed(2)
+                };
+                openResultTab(errorTabId, null, error.message);
+            } finally {
+                executeBtn.disabled = false;
+            }
+        }
+
+        // 结果标签页管理
+        function openResultTab(tabId, data, error = null) {
+            resultTabs.push({
+                id: tabId,
+                name: '结果 ' + (resultTabs.length + 1),
+                data: data,
+                error: error
+            });
+
+            // 限制标签页数量
+            if (resultTabs.length > 10) {
+                const removed = resultTabs.shift();
+                delete currentResults[removed.id];
+            }
+
+            activeResultTabId = tabId;
+            renderResultTabs();
+            showResult(tabId);
+        }
+
+        function closeResultTab(tabId) {
+            const index = resultTabs.findIndex(t => t.id === tabId);
+            resultTabs.splice(index, 1);
+            delete currentResults[tabId];
+
+            if (activeResultTabId === tabId && resultTabs.length > 0) {
+                activeResultTabId = resultTabs[Math.min(index, resultTabs.length - 1)].id;
+            }
+
+            renderResultTabs();
+        }
+
+        function renderResultTabs() {
+            const container = document.getElementById('resultsTabs');
+            let html = '';
+
+            resultTabs.forEach(tab => {
+                const isActive = tab.id === activeResultTabId;
+                html += `
+                    <button class="results-tab ${isActive ? 'active' : ''}" onclick="showResult('${tab.id}')">
+                        <span>${tab.name}</span>
+                        <span class="close-btn" onclick="event.stopPropagation(); closeResultTab('${tab.id}')">
+                            <i class="fas fa-times"></i>
+                        </span>
+                    </button>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function showResult(tabId) {
+            activeResultTabId = tabId;
+            const result = currentResults[tabId];
+
+            if (!result) {
+                document.getElementById('resultsContainer').style.display = 'none';
+                document.getElementById('emptyResults').style.display = 'flex';
+                return;
+            }
+
+            // 如果已经渲染过，直接使用缓存的HTML
+            if (result.renderedHTML) {
+                document.getElementById('emptyResults').style.display = 'none';
+                document.getElementById('resultsContainer').style.display = 'block';
+                document.getElementById('resultsContainer').innerHTML = result.renderedHTML;
+                // 重新绑定下载按钮事件
+                if (result.data && result.data.length > 0 && !result.error) {
+                    document.getElementById('downloadBtn').style.display = 'inline-block';
+                    document.getElementById('downloadBtn').onclick = () => downloadResultCSV(result.data);
+                }
+                return;
+            }
+
+            // 生成HTML并缓存
+            let html = '';
+
+            if (result.error) {
+                html = `<div class="error-message">${result.error}</div>`;
+            } else if (result.data && result.data.length > 0) {
+                html += '<div class="result-table-container">';
+
+                // Schema信息
+                if (result.schema) {
+                    html += `<div class="schema-info">Schema: ${result.schema}</div>`;
+                }
+
+                // 元信息
+                html += `
+                    <div class="execution-meta">
+                        <span>执行时间: ${result.time}s</span>
+                        <span>返回: ${result.rows} / ${result.totalRows} 行</span>
+                    </div>
+                `;
+
+                // 表格
+                const columns = Object.keys(result.data[0]);
+                html += '<table class="table table-sm table-hover result-table">';
+                html += '<thead><tr>';
+                columns.forEach(col => {
+                    html += `<th>${col}</th>`;
+                });
+                html += '</tr></thead><tbody>';
+
+                result.data.forEach(row => {
+                    html += '<tr>';
+                    columns.forEach(col => {
+                        const value = row[col];
+                        const displayValue = value === null ? '<em class="text-muted">NULL</em>' : String(value).substring(0, 100);
+                        html += `<td>${displayValue}</td>`;
+                    });
+                    html += '</tr>';
+                });
+
+                html += '</tbody></table></div>';
+
+                // 显示下载按钮
+                document.getElementById('downloadBtn').style.display = 'inline-block';
+                document.getElementById('downloadBtn').onclick = () => downloadResultCSV(result.data);
+            } else {
+                html = '<div class="empty-result"><i class="fas fa-check-circle"></i><p>查询执行成功，未返回数据</p></div>';
+            }
+
+            // 缓存HTML并显示
+            result.renderedHTML = html;
+            document.getElementById('emptyResults').style.display = 'none';
+            document.getElementById('resultsContainer').style.display = 'block';
+            document.getElementById('resultsContainer').innerHTML = html;
+        }
+
+        // 查询历史管理
+        function addToHistory(sql, time, rowCount, resultTabId) {
+            const entry = {
+                id: 'history_' + Date.now(),
+                sql: sql.length > 200 ? sql.substring(0, 200) + '...' : sql,
+                fullSQL: sql,
+                time: time,
+                rows: rowCount,
+                timestamp: new Date().toISOString(),
+                resultTabId: resultTabId
+            };
+
+            queryHistory.unshift(entry);
+            if (queryHistory.length > 100) {
+                queryHistory = queryHistory.slice(0, 100);
+            }
+
+            localStorage.setItem('spark_query_history', JSON.stringify(queryHistory));
+            renderHistoryList();
+        }
+
+        function renderHistoryList() {
+            const container = document.getElementById('historyList');
+
+            if (queryHistory.length === 0) {
+                container.innerHTML = '<div class="text-muted p-3 text-center">暂无查询历史</div>';
+                return;
+            }
+
+            let html = '';
+            queryHistory.forEach(entry => {
+                html += `
+                    <div class="history-item" onclick="loadFromHistory('${entry.id}')">
+                        <div class="history-sql" title="${entry.fullSQL}">${entry.sql}</div>
+                        <div class="history-meta">
+                            <span>${entry.time}s | ${entry.rows}行</span>
+                            <div class="history-actions">
+                                <button class="btn btn-sm btn-outline-secondary" onclick="event.stopPropagation(); showResultFromHistory('${entry.resultTabId}')" title="查看结果">
+                                    <i class="fas fa-table"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function loadFromHistory(historyId) {
+            const entry = queryHistory.find(h => h.id === historyId);
+            if (entry && activeTabId) {
+                editors[activeTabId].setValue(entry.fullSQL);
+                editors[activeTabId].focus();
+                hideHistoryPanel();
+            }
+        }
+
+        function showResultFromHistory(resultTabId) {
+            if (currentResults[resultTabId]) {
+                activeResultTabId = resultTabId;
+                const tabIndex = resultTabs.findIndex(t => t.id === resultTabId);
+                if (tabIndex === -1) {
+                    const result = currentResults[resultTabId];
+                    resultTabs.push({
+                        id: resultTabId,
+                        name: '结果',
+                        data: result.data
+                    });
+                    if (resultTabs.length > 10) {
+                        resultTabs.shift();
+                    }
+                }
+                showResult(resultTabId);
+                hideHistoryPanel();
+            }
+        }
+
+        function showHistoryPanel() {
+            document.getElementById('historyPanel').classList.add('show');
+            renderHistoryList();
+        }
+
+        function hideHistoryPanel() {
+            document.getElementById('historyPanel').classList.remove('show');
+        }
+
+        function clearHistory() {
+            if (confirm('确定要清空查询历史吗？')) {
+                queryHistory = [];
+                localStorage.removeItem('spark_query_history');
+                renderHistoryList();
+            }
+        }
+
+        // 工具函数
+        function formatCurrentSQL() {
+            if (!activeTabId) return;
+            const editor = editors[activeTabId];
+            let sql = editor.getValue();
+            sql = sql.replace(/;/g, ';\n')
+                   .replace(/\bFROM\b/gi, '\nFROM')
+                   .replace(/\bWHERE\b/gi, '\nWHERE')
+                   .replace(/\bGROUP BY\b/gi, '\nGROUP BY')
+                   .replace(/\bORDER BY\b/gi, '\nORDER BY')
+                   .replace(/\bLIMIT\b/gi, '\nLIMIT')
+                   .replace(/\n\s*\n/g, '\n');
+            editor.setValue(sql);
+            editor.focus();
+        }
+
+        function clearCurrentEditor() {
+            if (!activeTabId || !confirm('确定要清空当前编辑器内容吗？')) return;
+            const editor = editors[activeTabId];
+            editor.setValue('');
+            editor.focus();
+        }
+
+        function downloadResultCSV(data) {
+            if (!data || data.length === 0) return;
+
+            const columns = Object.keys(data[0]);
+            let csv = columns.join(',') + '\n';
+
+            data.forEach(row => {
+                const values = columns.map(col => {
+                    const value = row[col];
+                    if (value === null) return '';
+                    if (typeof value === 'string') {
+                        return '"' + value.replace(/"/g, '""') + '"';
+                    }
+                    return value;
+                });
+                csv += values.join(',') + '\n';
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'query_result_' + new Date().toISOString().slice(0, 19).replace(/:/g, '-') + '.csv';
+            link.click();
+        }
+
+        function downloadCSV() {
+            if (!activeResultTabId) return;
+            const result = currentResults[activeResultTabId];
+            if (result && result.data) {
+                downloadResultCSV(result.data);
+            }
+        }
+
+        // 点击外部关闭历史面板
+        document.addEventListener('click', function(e) {
+            const historyPanel = document.getElementById('historyPanel');
+            const historyBtn = document.querySelector('button[title="查询历史"]');
+
+            if (!historyPanel.contains(e.target) && !historyBtn.contains(e.target)) {
+                hideHistoryPanel();
+            }
+        });
+    </script>
+</body>
+</html>

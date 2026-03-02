@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spark Session 管理 - Spark SQL Web UI</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .config-input {
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        .status-active { background-color: #28a745; }
+        .status-inactive { background-color: #dc3545; }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-dark bg-primary">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/">
+                <i class="fas fa-fire"></i>
+                Spark SQL Web UI
+            </a>
+            <div class="navbar-text text-white">
+                <span class="status-indicator {% if active_session %}status-active{% else %}status-inactive{% endif %}"></span>
+                Spark Session: {% if active_session %}已连接 ({{ session_id[:8] }}){% else %}未连接{% endif %}
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-12">
+                <h2><i class="fas fa-cog"></i> Spark Session 管理</h2>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item"><a href="/">首页</a></li>
+                        <li class="breadcrumb-item active">Spark Session 管理</li>
+                    </ol>
+                </nav>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-8">
+                <!-- Session 控制面板 -->
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-sliders-h"></i> Session 控制
+                    </div>
+                    <div class="card-body">
+                        {% if active_session %}
+                            <div class="alert alert-success">
+                                <h5><i class="fas fa-check-circle"></i> Spark Session 已激活</h5>
+                                <p class="mb-0">Session ID: <code>{{ session_id }}</code></p>
+                            </div>
+                            <button id="stopSessionBtn" class="btn btn-danger">
+                                <i class="fas fa-stop"></i> 停止 Session
+                            </button>
+                        {% else %}
+                            <div class="alert alert-info">
+                                <i class="fas fa-info-circle"></i> 当前没有激活的 Spark Session
+                            </div>
+                            <button id="createSessionBtn" class="btn btn-success">
+                                <i class="fas fa-play"></i> 创建 Session
+                            </button>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- 配置面板 -->
+                <div class="card mt-3">
+                    <div class="card-header">
+                        <i class="fas fa-wrench"></i> Spark 配置
+                    </div>
+                    <div class="card-body">
+                        <form id="sparkConfigForm">
+                            <div class="mb-3">
+                                <label for="appName" class="form-label">应用名称</label>
+                                <input type="text" class="form-control" id="appName" name="spark.app.name"
+                                       value="Spark SQL UI" required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="master" class="form-label">Master</label>
+                                <select class="form-select" id="master" name="spark.master">
+                                    <option value="local[*]" selected>local[*] (本地模式)</option>
+                                    <option value="yarn">yarn (YARN 集群)</option>
+                                    <option value="local[4]">local[4] (4线程)</option>
+                                </select>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <label for="driverMemory" class="form-label">Driver 内存</label>
+                                    <input type="text" class="form-control" id="driverMemory" name="spark.driver.memory"
+                                           value="2g">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="executorMemory" class="form-label">Executor 内存</label>
+                                    <input type="text" class="form-control" id="executorMemory" name="spark.executor.memory"
+                                           value="2g">
+                                </div>
+                            </div>
+
+                            <div class="row mt-3">
+                                <div class="col-md-6">
+                                    <label for="executorCores" class="form-label">Executor Cores</label>
+                                    <input type="number" class="form-control" id="executorCores" name="spark.executor.cores"
+                                           value="2">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="shufflePartitions" class="form-label">Shuffle 分区数</label>
+                                    <input type="number" class="form-control" id="shufflePartitions" name="spark.sql.shuffle.partitions"
+                                           value="4">
+                                </div>
+                            </div>
+
+                            <div class="mt-3">
+                                <label for="customConfig" class="form-label">自定义配置 (JSON 格式)</label>
+                                <textarea class="form-control config-input" id="customConfig" rows="4" placeholder='{"key": "value"}'></textarea>
+                                <div class="form-text">可选：以 JSON 格式添加额外的 Spark 配置</div>
+                            </div>
+
+                            <div class="mt-3">
+                                <label class="form-label">高级选项</label>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="enableHive" name="spark.sql.catalogImplementation" value="hive" checked>
+                                    <label class="form-check-label" for="enableHive">
+                                        启用 Hive 支持
+                                    </label>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <!-- 信息面板 -->
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-info-circle"></i> 配置说明
+                    </div>
+                    <div class="card-body">
+                        <h6>推荐配置</h6>
+                        <ul class="small">
+                            <li><strong>YARN 模式</strong>：适合生产环境，资源管理更好</li>
+                            <li><strong>Driver 内存</strong>：一般设置为 2-4g</li>
+                            <li><strong>Executor 内存</strong>：根据数据量调整，2-8g</li>
+                            <li><strong>Executor Cores</strong>：2-4 核比较合适</li>
+                            <li><strong>Shuffle 分区</strong>：根据数据量，通常 50-200</li>
+                        </ul>
+
+                        <h6 class="mt-3">注意事项</h6>
+                        <ul class="small">
+                            <li>YARN 模式需要 Hadoop 集群已启动</li>
+                            <li>内存设置不要超过容器可用内存</li>
+                            <li>分区数影响并行度和性能</li>
+                            <li>可以使用 JSON 格式添加自定义配置</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- 当前配置 -->
+                <div class="card mt-3" id="currentConfigCard" style="display: none;">
+                    <div class="card-header">
+                        <i class="fas fa-file-code"></i> 当前配置
+                    </div>
+                    <div class="card-body">
+                        <pre id="currentConfig" class="small" style="max-height: 300px; overflow-y: auto;"></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 获取当前配置
+        function loadCurrentConfig() {
+            fetch('/api/spark/status')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.active) {
+                        document.getElementById('currentConfigCard').style.display = 'block';
+                        document.getElementById('currentConfig').textContent = JSON.stringify(data.config, null, 2);
+                    }
+                });
+        }
+
+        // 创建 Session
+        document.getElementById('createSessionBtn')?.addEventListener('click', function() {
+            const form = document.getElementById('sparkConfigForm');
+            const formData = new FormData(form);
+            const customConfigText = document.getElementById('customConfig').value;
+
+            // 收集配置
+            const config = {};
+            for (let [key, value] of formData.entries()) {
+                if (value) {
+                    config[key] = value;
+                }
+            }
+
+            // 处理复选框
+            if (!formData.has('spark.sql.catalogImplementation')) {
+                delete config['spark.sql.catalogImplementation'];
+            }
+
+            // 添加自定义配置
+            if (customConfigText) {
+                try {
+                    const customConfig = JSON.parse(customConfigText);
+                    Object.assign(config, customConfig);
+                } catch (e) {
+                    alert('自定义配置 JSON 格式错误: ' + e.message);
+                    return;
+                }
+            }
+
+            // 发送请求
+            fetch('/api/spark/create', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ config })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Spark Session 创建成功！');
+                    location.reload();
+                } else {
+                    alert('创建失败: ' + data.error);
+                }
+            })
+            .catch(error => {
+                alert('请求失败: ' + error);
+            });
+        });
+
+        // 停止 Session
+        document.getElementById('stopSessionBtn')?.addEventListener('click', function() {
+            if (!confirm('确定要停止 Spark Session 吗？')) {
+                return;
+            }
+
+            fetch('/api/spark/stop', {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Spark Session 已停止');
+                    location.reload();
+                } else {
+                    alert('停止失败: ' + data.error);
+                }
+            });
+        });
+
+        // 页面加载时获取当前配置
+        loadCurrentConfig();
+    </script>
+</body>
+</html>

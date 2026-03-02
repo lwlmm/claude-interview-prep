@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python data_generator.py)",
+      "Bash(docker-compose up -d)",
+      "Bash(docker-compose ps)",
+      "Bash(docker --version)",
+      "Bash(docker compose up -d)",
+      "Bash(docker --help)",
+      "Bash(brew install docker-compose)",
+      "Bash(docker run -d --name pyspark-interview-prep -p 8888:8888 -p 4040:4040 -e SPARK_OPTS=\"--conf spark.sql.catalogImplementation=hive --conf spark.hadoop.hive.metastore.warehouse.dir=/home/jovyan/warehouse --conf javax.jdo.option.ConnectionURL=jdbc:derby:;databaseName=/home/jovyan/metastore/metastore_db;create=true --conf javax.jdo.option.ConnectionDriverName=org.apache.derby.jdbc.EmbeddedDriver --conf hive.metastore.schema.verification=false --conf datanucleus.schema.autoCreateAll=true\" -e DERBY_SYSTEM_HOME=/home/jovyan/metastore -v /Users/mattyu/local_analysis/notebooks:/home/jovyan/work -v /Users/mattyu/local_analysis/data:/home/jovyan/data -v /Users/mattyu/local_analysis/warehouse:/home/jovyan/warehouse -v /Users/mattyu/local_analysis/metastore:/home/jovyan/metastore -w /home/jovyan/work jupyter/pyspark-notebook:latest start-notebook.sh --NotebookApp.token='' --NotebookApp.password='')",
+      "Bash(docker pull jupyter/pyspark-notebook:latest)",
+      "Bash(curl -I https://registry-1.docker.io/v2/)",
+      "Bash(/Users/mattyu/local_analysis/pull_with_proxy.sh:*)",
+      "Bash(__NEW_LINE_e7962cfb7e242ddc__ chmod +x /Users/mattyu/local_analysis/pull_with_proxy.sh)"
+    ]
+  }
+}
