@@ -187,10 +187,8 @@
             color: #007bff;
         }
 
-        /* CodeMirror 编辑器 - 行号在右侧 */
+        /* CodeMirror 编辑器  */
         .CodeMirror {
-            display: flex !important;
-            flex-direction: row-reverse !important; /* 关键：反转方向，行号到右侧 */
             flex: 1 1 auto !important;
             height: 100% !important;
             min-height: 0 !important;
@@ -199,60 +197,23 @@
             font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
             line-height: 1.5;
             position: relative;
-            overflow: hidden;
+            overflow: auto !important;
             z-index: auto !important;
             background-color: #272822 !important; /* monokai主题背景色 */
         }
 
-        /* 右侧行号 Panel */
-        .CodeMirror-gutters {
-            position: relative !important;
-            right: 0 !important;
-            top: 0 !important;
-            min-height: 100% !important;
-            border-left: 2px solid #dee2e6 !important; /* 改为左边框 */
-            background-color: #272822 !important; /* 匹配monokai主题背景色 */
-            width: 50px !important;
-            flex-shrink: 0;
-            z-index: 10;
-            order: 2 !important; /* 确保在右侧 */
-        }
-
-        /* 左侧编辑器 Panel - 代码区域 */
         .CodeMirror-scroll {
-            flex: 1 !important;
             height: 100% !important;
             overflow: auto !important;
-            padding-right: 0 !important; /* 右侧不需要padding */
-            margin-right: 0 !important;
-            order: 1 !important; /* 确保在左侧 */
+            padding: 0 !important;
         }
 
-        .CodeMirror-sizer {
-            padding-left: 0 !important;
-            border-right-width: 0 !important;
-            margin-left: 0 !important;
-            border-left-width: 0 !important;
-        }
-
-        /* 行号样式 */
-        .CodeMirror-linenumber {
-            padding: 0 10px 0 0 !important;
-            min-width: 45px !important;
-            text-align: right !important;
-            color: #6c757d !important;
-            background-color: #272822 !important; /* 匹配monokai主题背景色 */
-            width: 100% !important;
-        }
-
-        /* 代码内容样式 */
         .CodeMirror-lines {
             padding: 4px 0 !important;
         }
 
         .CodeMirror pre {
-            padding: 0 15px !important;
-            margin-left: 0 !important;
+            padding: 0 10px !important;
         }
 
         .CodeMirror-cursor {
@@ -857,8 +818,7 @@
             const editor = CodeMirror.fromTextArea(textarea, {
                 mode: 'sql',
                 theme: 'monokai',
-                lineNumbers: true,
-                lineNumberFormatter: function(line) { return line; },
+                lineNumbers: false,
                 indentUnit: 4,
                 tabSize: 4,
                 lineWrapping: true,
@@ -1001,6 +961,16 @@
             const selectedSQL = editor.getSelection().trim();
             const sql = selectedSQL || fullSQL;
 
+            // 按分号分割SQL语句
+            const statements = sql.split(';')
+                .map(s => s.trim())
+                .filter(s => s.length > 0);
+
+            if (statements.length === 0) {
+                alert('没有找到有效的 SQL 语句');
+                return;
+            }
+
             // 显示执行状态 - 先清空之前的结果
             const statusIndicator = document.getElementById('statusIndicator');
             const executionTime = document.getElementById('executionTime');
@@ -1016,54 +986,102 @@
             executionTime.innerHTML = '<span class="loading"></span>';
             executeBtn.disabled = true;
 
-            const startTime = Date.now();
-            const resultTabId = 'result_' + Date.now();
+            const overallStartTime = Date.now();
+            const results = [];
+            let hasError = false;
 
             try {
-                const response = await fetch('/api/sql/execute', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ sql })
-                });
+                // 顺序执行每条SQL语句
+                for (let i = 0; i < statements.length; i++) {
+                    const statement = statements[i];
+                    const statementStartTime = Date.now();
 
-                const elapsed = ((Date.now() - startTime) / 1000).toFixed(2);
-                const data = await response.json();
+                    // 显示当前执行的语句进度
+                    executionTime.innerHTML = `<span class="loading"></span>执行中 (${i + 1}/${statements.length})`;
 
-                console.log('Response data:', data); // Debug log
+                    try {
+                        const response = await fetch('/api/sql/execute', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ sql: statement })
+                        });
 
-                if (data.success) {
-                    statusIndicator.className = 'status-indicator success';
-                    executionTime.textContent = `${elapsed}s | ${data.row_count}行`;
+                        const elapsed = ((Date.now() - statementStartTime) / 1000).toFixed(2);
+                        const data = await response.json();
 
-                    // 保存结果
-                    currentResults[resultTabId] = {
-                        sql: sql.length > 200 ? sql.substring(0, 200) + '...' : sql,
-                        fullSQL: sql,
-                        data: data.data,
-                        schema: data.schema,
-                        time: elapsed,
-                        rows: data.row_count,
-                        totalRows: data.total_rows
-                    };
+                        if (data.success) {
+                            const resultTabId = 'result_' + Date.now() + '_' + i;
 
-                    // 添加到历史
-                    addToHistory(sql, elapsed, data.row_count, resultTabId);
+                            // 保存结果
+                            currentResults[resultTabId] = {
+                                sql: statement.length > 200 ? statement.substring(0, 200) + '...' : statement,
+                                fullSQL: statement,
+                                data: data.data,
+                                schema: data.schema,
+                                time: elapsed,
+                                rows: data.row_count,
+                                totalRows: data.total_rows
+                            };
 
-                    // 显示结果
-                    openResultTab(resultTabId, data);
-                } else {
-                    throw new Error(data.error);
+                            // 添加到历史
+                            addToHistory(statement, elapsed, data.row_count, resultTabId);
+
+                            // 显示结果
+                            openResultTab(resultTabId, data);
+
+                            results.push({
+                                success: true,
+                                statement: statement,
+                                data: data,
+                                time: elapsed
+                            });
+                        } else {
+                            throw new Error(data.error);
+                        }
+                    } catch (error) {
+                        hasError = true;
+                        const errorTabId = 'error_' + Date.now() + '_' + i;
+
+                        currentResults[errorTabId] = {
+                            sql: statement,
+                            error: error.message,
+                            time: ((Date.now() - statementStartTime) / 1000).toFixed(2)
+                        };
+
+                        openResultTab(errorTabId, null, error.message);
+
+                        results.push({
+                            success: false,
+                            statement: statement,
+                            error: error.message
+                        });
+
+                        // 继续执行下一条语句
+                    }
                 }
+
+                // 更新总体状态
+                const overallElapsed = ((Date.now() - overallStartTime) / 1000).toFixed(2);
+
+                if (hasError) {
+                    statusIndicator.className = 'status-indicator error';
+                    const successCount = results.filter(r => r.success).length;
+                    executionTime.textContent = `${overallElapsed}s | ${successCount}/${statements.length} 成功`;
+                } else {
+                    statusIndicator.className = 'status-indicator success';
+                    executionTime.textContent = `${overallElapsed}s | ${statements.length} 条语句执行成功`;
+                }
+
             } catch (error) {
                 statusIndicator.className = 'status-indicator error';
                 executionTime.textContent = '执行失败';
 
-                // 显示错误
+                // 显示总体错误
                 const errorTabId = 'error_' + Date.now();
                 currentResults[errorTabId] = {
                     sql: sql,
                     error: error.message,
-                    time: ((Date.now() - startTime) / 1000).toFixed(2)
+                    time: ((Date.now() - overallStartTime) / 1000).toFixed(2)
                 };
                 openResultTab(errorTabId, null, error.message);
             } finally {

@@ -25,10 +25,10 @@ DEFAULT_SPARK_CONFIG = {
     'spark.deploy.mode': 'client',
     'spark.sql.catalogImplementation': 'hive',
 
-    # YARN 配置
-    'spark.hadoop.yarn.resourcemanager.hostname': 'resourcemanager',
-    'spark.hadoop.yarn.resourcemanager.address': 'resourcemanager:8032',
-    'spark.hadoop.yarn.resourcemanager.scheduler.address': 'resourcemanager:8030',
+    # YARN 配置（使用固定IP，避免hostname解析问题）
+    'spark.hadoop.yarn.resourcemanager.hostname': '172.18.0.2',
+    'spark.hadoop.yarn.resourcemanager.address': '172.18.0.2:8032',
+    'spark.hadoop.yarn.resourcemanager.scheduler.address': '172.18.0.2:8030',
 
     # HDFS 配置
     'spark.hadoop.fs.defaultFS': 'hdfs://namenode:9000',

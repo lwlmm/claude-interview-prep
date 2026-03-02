@@ -111,6 +111,24 @@ image: registry.cn-hangzhou.aliyuncs.com/jupyter/pyspark-notebook:latest
 
 每个 CSV 包含中文字段名和真实的电商值（金额、类别、状态）。
 
+### Spark SQL Web UI 功能特性
+
+**多语句 SQL 执行** (v2.2.1+):
+- 支持在编辑器中输入多条 SQL 语句，用分号(;)分隔
+- 系统会自动识别并**顺序执行**每条语句
+- 每条语句生成独立的结果标签页
+- 单条语句失败不影响后续语句执行
+- 实时显示执行进度 (1/n, 2/n, ...)
+
+**使用示例**:
+```sql
+SHOW DATABASES;
+USE e_commerce;
+SHOW TABLES;
+SELECT COUNT(*) FROM orders;
+SELECT * FROM orders LIMIT 10;
+```
+
 ### 关键 Spark 配置
 - `spark.sql.catalogImplementation=hive` - 启用 Hive 支持
 - `javax.jdo.option.ConnectionURL=jdbc:derby:;databaseName=/home/jovyan/metastore/metastore_db;create=true` - Derby 连接字符串

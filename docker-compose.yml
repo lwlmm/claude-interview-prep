@@ -1,5 +1,13 @@
 version: '3.8'
 
+networks:
+  local_analysis_default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.18.0.0/16
+          gateway: 172.18.0.1
+
 services:
   # Hadoop NameNode
   namenode:
@@ -14,6 +22,8 @@ services:
       - ./data:/data
     env_file:
       - ./hadoop.env
+    networks:
+      - local_analysis_default
 
   # Hadoop DataNode
   datanode:
@@ -28,6 +38,8 @@ services:
       - ./data:/data
     env_file:
       - ./hadoop.env
+    networks:
+      - local_analysis_default
 
   # YARN ResourceManager
   resourcemanager:
@@ -39,6 +51,9 @@ services:
       - SERVICE_PRECONDITION=namenode:9870
     env_file:
       - ./hadoop.env
+    networks:
+      local_analysis_default:
+        ipv4_address: 172.18.0.2
 
   # YARN NodeManager
   nodemanager:
@@ -50,18 +65,22 @@ services:
       - SERVICE_PRECONDITION=resourcemanager:8088
     env_file:
       - ./hadoop.env
+    networks:
+      - local_analysis_default
 
-  # Spark History Server
-  spark-history:
-    image: bde2020/spark-history-server:3.1.0-spark3.1.1-hadoop3.2
-    container_name: spark-history
-    ports:
-      - "18080:18080"  # Spark History Server UI
-    volumes:
-      - ./data:/data
-      - ./spark-events:/spark-events
-    environment:
-      - SPARK_HISTORY_OPTS=-Dspark.history.fs.logDirectory=/spark-events
+  # Spark History Server (暂时注释掉，镜像无法下载)
+  # spark-history:
+  #   image: bde2020/spark-history-server:3.1.0-spark3.1.1-hadoop3.2
+  #   container_name: spark-history
+  #   ports:
+  #     - "18080:18080"  # Spark History Server UI
+  #   volumes:
+  #     - ./data:/data
+  #     - ./spark-events:/spark-events
+  #   environment:
+  #     - SPARK_HISTORY_OPTS=-Dspark.history.fs.logDirectory=/spark-events
+  #   networks:
+  #     - local_analysis_default
 
   # PySpark Jupyter
   pyspark-notebook:
@@ -100,6 +119,8 @@ services:
     depends_on:
       - namenode
       - resourcemanager
+    networks:
+      - local_analysis_default
 
   # Spark SQL Web UI
   spark-sql-ui:
@@ -142,6 +163,8 @@ services:
     depends_on:
       - namenode
       - resourcemanager
+    networks:
+      - local_analysis_default
 
 volumes:
   hadoop_namenode:
