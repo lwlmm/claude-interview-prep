@@ -25,10 +25,10 @@ DEFAULT_SPARK_CONFIG = {
     'spark.deploy.mode': 'client',
     'spark.sql.catalogImplementation': 'hive',
 
-    # YARN 配置（使用固定IP，避免hostname解析问题）
-    'spark.hadoop.yarn.resourcemanager.hostname': '172.18.0.2',
-    'spark.hadoop.yarn.resourcemanager.address': '172.18.0.2:8032',
-    'spark.hadoop.yarn.resourcemanager.scheduler.address': '172.18.0.2:8030',
+    # YARN 配置（使用 hostname，通过 Docker DNS 解析）
+    'spark.hadoop.yarn.resourcemanager.hostname': 'resourcemanager',
+    'spark.hadoop.yarn.resourcemanager.address': 'resourcemanager:8032',
+    'spark.hadoop.yarn.resourcemanager.scheduler.address': 'resourcemanager:8030',
 
     # HDFS 配置
     'spark.hadoop.fs.defaultFS': 'hdfs://namenode:9000',
@@ -46,13 +46,13 @@ DEFAULT_SPARK_CONFIG = {
     # 'spark.eventLog.dir': 'hdfs://namenode:9000/spark-logs',
     # 'spark.yarn.historyServer.address': 'http://spark-history:18080',
 
-    # Resource 配置
-    'spark.sql.shuffle.partitions': '4',
-    'spark.default.parallelism': '4',
-    'spark.driver.memory': '1g',
-    'spark.executor.memory': '1g',
+    # Resource 配置（适配 Docker 容器限制）
+    'spark.sql.shuffle.partitions': '2',
+    'spark.default.parallelism': '2',
+    'spark.driver.memory': '512m',
+    'spark.executor.memory': '512m',
     'spark.executor.cores': '1',
-    'spark.executor.instances': '2'
+    'spark.executor.instances': '1'  # 减少 executor 数量
 }
 
 @app.route('/')

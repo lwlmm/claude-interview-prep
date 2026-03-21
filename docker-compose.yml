@@ -1,4 +1,4 @@
-version: '3.8'
+version: "3"
 
 networks:
   local_analysis_default:
@@ -33,11 +33,14 @@ services:
       - "9864:9864"
     environment:
       - SERVICE_PRECONDITION=namenode:9870
+#      SERVICE_PRECONDITION: "namenode:9870"
     volumes:
       - ./hadoop/dfs/data:/hadoop/dfs/data
       - ./data:/data
     env_file:
       - ./hadoop.env
+    depends_on:
+      - namenode
     networks:
       - local_analysis_default
 
@@ -48,12 +51,17 @@ services:
     ports:
       - "8088:8088"  # YARN Web UI
     environment:
-      - SERVICE_PRECONDITION=namenode:9870
+      - SERVICE_PRECONDITION=namenode:9870 datanode:9864
+#      SERVICE_PRECONDITION: "namenode:9870 datanode:9864"
     env_file:
       - ./hadoop.env
     networks:
       local_analysis_default:
-        ipv4_address: 172.18.0.2
+#        ipv4_address: 172.18.0.2
+    depends_on:
+      - namenode
+      - datanode
+    restart: on-failure  # 添加自动重启策略
 
   # YARN NodeManager
   nodemanager:
@@ -62,11 +70,17 @@ services:
     ports:
       - "8042:8042"
     environment:
-      - SERVICE_PRECONDITION=resourcemanager:8088
+#      - SERVICE_PRECONDITION=resourcemanager:8088
+      SERVICE_PRECONDITION: "namenode:9870 datanode:9864 resourcemanager:8088"
     env_file:
       - ./hadoop.env
     networks:
       - local_analysis_default
+    depends_on:
+      - namenode
+      - datanode
+      - resourcemanager
+    restart: on-failure  # 添加自动重启策略
 
   # Spark History Server (暂时注释掉，镜像无法下载)
   # spark-history:
@@ -133,7 +147,7 @@ services:
     environment:
       FLASK_ENV: development
       FLASK_APP: spark_sql_ui.py
-      # Spark 配置
+      # Spark 配置 - 覆盖 historyserver 引用
       SPARK_OPTS: |
         --conf spark.sql.catalogImplementation=hive
         --conf spark.hadoop.hive.metastore.warehouse.dir=hdfs://namenode:9000/user/hive/warehouse
@@ -143,9 +157,12 @@ services:
         --conf hive.metastore.schema.verification=false
         --conf datanucleus.schema.autoCreateAll=true
         --conf spark.hadoop.fs.defaultFS=hdfs://namenode:9000
+        --conf spark.hadoop.yarn.timeline-service.enabled=false
+        --conf spark.hadoop.yarn.timeline-service.hostname=localhost
+        --conf spark.hadoop.yarn.log.server.url=
       # Derby 配置
       DERBY_SYSTEM_HOME: /home/jovyan/metastore
-      # Hadoop 配置
+      # Hadoop 配置 - 覆盖 hadoop.env 生成的错误配置
       HADOOP_CONF_DIR: /opt/hadoop/etc/hadoop
       YARN_CONF_DIR: /opt/hadoop/etc/hadoop
       HADOOP_HOME: /opt/hadoop
@@ -155,7 +172,7 @@ services:
       - ./data:/data
       - ./warehouse:/home/jovyan/warehouse
       - ./metastore:/home/jovyan/metastore
-      # Hadoop 配置 - 从 Hadoop 容器挂载
+      # Hadoop 配置 - 覆盖 hadoop.env 生成的配置
       - ./hadoop-config/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
       - ./hadoop-config/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
       - ./hadoop-config/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro

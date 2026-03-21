@@ -239,6 +239,29 @@
 
 ## 🚀 从零开始启动指南
 
+### 服务启动顺序说明
+
+本项目的容器有明确的启动依赖关系，需要按正确顺序启动以避免端口和资源冲突：
+
+**启动顺序：**
+1. **Hadoop 核心服务**（先启动）
+   - namenode（端口 9870）
+   - datanode（端口 9864）
+   - resourcemanager（端口 8088）
+
+2. **等待30秒**（让 Hadoop 服务完全就绪）
+
+3. **依赖服务**（后启动）
+   - nodemanager
+   - pyspark-interview-prep（端口 8888/4040）
+   - spark-sql-ui（端口 8501）
+
+**为何需要分阶段启动：**
+- Hadoop 的 NameNode 需要初始化 HDFS
+- ResourceManager 会触发 SafeMode，需要时间来稳定
+- Spark 容器需要等待 YARN 和 HDFS 就绪才能正常连接
+- 避免端口占用的竞争条件
+
 ### 步骤 1: 环境准备（新电脑）
 
 #### 1.1 安装 Docker Desktop
@@ -928,7 +951,26 @@ spark.sql("CACHE TABLE e_commerce.orders")
 
 #### 7.2 常见问题快速解决
 
-**问题 1: Spark Session 创建失败**
+**问题 1: NameNode SafeMode 导致 ResourceManager 退出**
+
+```bash
+# 症状：ResourceManager 启动后立即退出，日志显示 SafeModeException
+# 根源：NameNode 在启动后需要一段时间验证数据块，期间不接受写入操作
+
+# 快速修复方法 1：运行修复脚本（推荐）
+./fix_safemode.sh
+
+# 快速修复方法 2：手动强制退出 SafeMode
+docker exec namenode hdfs dfsadmin -safemode leave
+
+# 然后重启 ResourceManager
+docker compose restart resourcemanager
+
+# 预防措施：新版 service_manager.sh 已自动处理 SafeMode
+# 启动时会等待 60 秒并自动强制退出 SafeMode
+```
+
+**问题 2: Spark Session 创建失败**
 
 ```bash
 # 症状：Web UI 显示 "Session creation failed"
@@ -941,7 +983,7 @@ docker-compose logs -f resourcemanager
 # 在创建 Session 时选择 "local[*]" 模式
 ```
 
-**问题 2: 表不存在或找不到**
+**问题 3: 表不存在或找不到**
 
 ```sql
 -- 症状：Table not found
@@ -955,7 +997,7 @@ SHOW TABLES;
 -- 执行 hive_ddl_examples.sql 中的建表语句
 ```
 
-**问题 3: 查询结果为空**
+**问题 4: 查询结果为空**
 
 ```sql
 -- 症状：SELECT 返回 0 行
@@ -972,7 +1014,7 @@ SELECT * FROM csv.`/data/orders.csv` LIMIT 5;
 CREATE TABLE orders AS SELECT * FROM csv.`/data/orders.csv`;
 ```
 
-**问题 4: Web UI 无法访问**
+**问题 5: Web UI 无法访问**
 
 ```bash
 # 症状：localhost:8501 无法连接
@@ -1036,12 +1078,16 @@ SELECT * FROM orders o JOIN products p ON o.order_id = p.sku_id;
 ```bash
 # 启动所有服务（推荐）
 ./service_manager.sh start
+# 说明：分两个阶段启动 - 先启动 Hadoop 核心服务（30秒），再启动依赖服务
 
 # 停止服务（保留数据）
 ./service_manager.sh stop
+# 说明：反向顺序停止 - 先停止依赖服务，再停止 Hadoop 核心服务
 
-# 重启服务
+# 重启服务（先停止再启动）
 ./service_manager.sh restart
+# 说明：完全停止所有服务后，按正确顺序重新启动
+#      这会确保所有状态被清空，资源被正确释放
 
 # 查看状态
 docker-compose ps
